@@ -30,22 +30,44 @@ document.querySelectorAll('[data-photo]').forEach(b=>b.addEventListener('click',
 function stepPhoto(n){if(visiblePhotos.length){activePhoto=(activePhoto+n+visiblePhotos.length)%visiblePhotos.length;updatePhoto()}}
 document.querySelectorAll('[data-lightbox-step]').forEach(b=>b.addEventListener('click',()=>stepPhoto(Number(b.dataset.lightboxStep))));document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu(true);if(lightbox?.open){if(e.key==='ArrowRight')stepPhoto(1);if(e.key==='ArrowLeft')stepPhoto(-1)}});document.querySelectorAll('dialog').forEach(d=>{d.querySelector('.close')?.addEventListener('click',()=>d.close());d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}})});
 document.querySelectorAll('.review-controls').forEach(controls=>{
-  const track=controls.parentElement.querySelector('.reviews');
-  if(!track)return;
-  const [prev,next]=controls.querySelectorAll('[data-scroll]');
-  function refresh(){
-    const end=track.scrollWidth-track.clientWidth;
-    controls.hidden=end<=1;
-    prev.disabled=track.scrollLeft<=1;
-    next.disabled=track.scrollLeft>=end-1;
+  const track=controls.previousElementSibling;
+  const cards=Array.from(track.querySelectorAll('.review'));
+  const counter=controls.querySelector('output');
+  if(cards.length<2){controls.hidden=true;return}
+  const compact=matchMedia('(max-width:760px)');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let current=0,start=null;
+  function show(step=0){
+    current=(current+step+cards.length)%cards.length;
+    const count=compact.matches?1:2;
+    cards.forEach((card,i)=>{
+      const slot=(i-current+cards.length)%cards.length;
+      card.style.gridColumn=slot<count?String(slot+1):'1';
+      card.inert=slot>=count;
+      card.setAttribute('aria-hidden',String(slot>=count));
+      card.getAnimations().filter(a=>a.id==='slide').forEach(a=>a.cancel());
+      if(step&&slot<count&&!reduced.matches)card.animate([
+        {opacity:.42,translate:(step*24)+'px 0'},{opacity:1,translate:'0 0'}
+      ],{id:'slide',duration:270,easing:'ease-out'});
+    });
+    counter.textContent=(current+1)+' / '+cards.length;
+    counter.setAttribute('aria-label','Отзыв '+(current+1)+' из '+cards.length+' — '+cards[current].querySelector('cite').textContent);
   }
-  for(const button of [prev,next])button.addEventListener('click',()=>{
-    const [first,second]=track.children;
-    if(second)track.scrollBy({left:Number(button.dataset.scroll)*(second.offsetLeft-first.offsetLeft),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  track.classList.add('carousel');
+  controls.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>show(Number(b.dataset.scroll))));
+  track.addEventListener('keydown',e=>{
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(e.key==='ArrowRight'?1:-1);track.focus({preventScroll:true})}
   });
-  track.addEventListener('scroll',refresh,{passive:true});
-  new ResizeObserver(refresh).observe(track);
-  refresh();
+  track.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null},{passive:true});
+  track.addEventListener('touchcancel',()=>{start=null});
+  track.addEventListener('touchend',e=>{
+    if(!start)return;
+    const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;
+    start=null;
+    if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.4)show(dx<0?1:-1);
+  },{passive:true});
+  compact.addEventListener('change',()=>show());
+  show();
 });
 const search=document.querySelector('#price-search');let category='all';const normal=s=>s.toLocaleLowerCase('ru').replaceAll('ё','е').trim();
 function filterPrices(){const q=normal(search?.value||'');let count=0;document.querySelectorAll('#price-results .price-group').forEach(g=>{let shown=0;g.querySelectorAll('.price-row').forEach(r=>{const matches=(category==='all'||g.dataset.category===category)&&normal(r.dataset.search).includes(q);r.hidden=!matches;if(matches)shown++});g.hidden=shown===0;count+=shown});const label=document.querySelector('#results-count');if(label)label.textContent=`Найдено услуг: ${count}`;const empty=document.querySelector('#empty-search');if(empty)empty.hidden=count>0}
@@ -74,7 +96,7 @@ const io=new IntersectionObserver(entries=>entries.forEach(({target:t,isIntersec
  }else{t.classList.remove('waiting');t.classList.add('entered')}
 }),{threshold:.04})
 document.querySelectorAll('.service,.reason,.review').forEach((el,i)=>{
- el.style.setProperty('--delay',(i%3)*.095+'s');el.classList.add('waiting');io.observe(el)
+ el.style.setProperty('--delay',(i%3)*.095+'s');if(!el.matches('.review')){el.classList.add('waiting');io.observe(el)}
  if(matchMedia('(hover:hover)').matches)el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect();el.style.setProperty('--x',e.clientX-r.left+'px');el.style.setProperty('--y',e.clientY-r.top+'px')})
 })
 document.querySelectorAll('.score strong,.facts strong,.rating strong').forEach(el=>{if(/^\d\.\d$/.test(el.textContent.trim()))io.observe(el)})
